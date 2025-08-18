@@ -1,10 +1,26 @@
-import { Injectable } from '@nestjs/common';
+import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { CacheService } from '../../infrastructure/services/cache.service';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  // No es necesario añadir lógica adicional aquí.
-  // La clase AuthGuard('jwt') se encarga automáticamente de utilizar
-  // la JwtStrategy que registramos en el módulo de usuario.
-  // Si el token es válido, permite el acceso. Si no, lanza una excepción 401 Unauthorized.
+  constructor(private readonly cacheService: CacheService) {
+    super();
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+    const token = request.headers.authorization?.split(' ')[1];
+
+    if (!token) {
+      throw new UnauthorizedException('No hay token proporcionado');
+    }
+
+    const cachedToken = await this.cacheService.get(`jwt:${token}`);
+    if (!cachedToken) {
+      throw new UnauthorizedException('Token inválido o expirado');
+    }
+
+    return super.canActivate(context) as Promise<boolean>;
+  }
 }
