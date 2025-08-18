@@ -1,0 +1,111 @@
+{
+    "name": "fullstack-microservices-app",
+    "version": "1.0.0",
+    "description": "Fullstack application with NestJS microservices and React frontend",
+    "keywords": [
+        "fullstack",
+        "microservices",
+        "nestjs",
+        "react",
+        "typescript",
+        "docker"
+    ],
+    "author": "Carlos Andres Sanchez",
+    "license": "MIT",
+    "private": true,
+    "workspaces": [
+        "backend/user-service",
+        "backend/post-service",
+        "frontend"
+    ],
+    "scripts": {
+        "preinstall": "npx only-allow pnpm",
+        "install:all": "pnpm install && cd backend/user-service && pnpm install && cd ../post-service && pnpm install && cd ../../frontend && pnpm install",
+        "dev:setup": "chmod +x scripts/dev-setup.sh && ./scripts/dev-setup.sh",
+        "dev": "docker-compose -f docker-compose.dev.yml up -d",
+        "dev:build": "docker-compose -f docker-compose.dev.yml up --build -d",
+        "dev:down": "docker-compose -f docker-compose.dev.yml down",
+        "dev:logs": "docker-compose -f docker-compose.dev.yml logs -f",
+        "dev:logs:user": "docker-compose -f docker-compose.dev.yml logs -f user-service",
+        "dev:logs:post": "docker-compose -f docker-compose.dev.yml logs -f post-service",
+        "dev:logs:frontend": "docker-compose -f docker-compose.dev.yml logs -f frontend",
+        "dev:status": "docker-compose -f docker-compose.dev.yml ps",
+        "dev:restart": "docker-compose -f docker-compose.dev.yml restart",
+        "dev:user": "cd backend/user-service && pnpm run start:dev",
+        "dev:post": "cd backend/post-service && pnpm run start:dev",
+        "dev:frontend": "cd frontend && pnpm run dev",
+        "build": "pnpm run build:user && pnpm run build:post && pnpm run build:frontend",
+        "build:user": "cd backend/user-service && pnpm run build",
+        "build:post": "cd backend/post-service && pnpm run build",
+        "build:frontend": "cd frontend && pnpm run build",
+        "test": "pnpm run test:user && pnpm run test:post && pnpm run test:frontend",
+        "test:user": "cd backend/user-service && pnpm run test",
+        "test:post": "cd backend/post-service && pnpm run test",
+        "test:frontend": "cd frontend && pnpm run test",
+        "test:e2e": "pnpm run test:e2e:user && pnpm run test:e2e:post",
+        "test:e2e:user": "cd backend/user-service && pnpm run test:e2e",
+        "test:e2e:post": "cd backend/post-service && pnpm run test:e2e",
+        "test:coverage": "chmod +x scripts/test-all.sh && ./scripts/test-all.sh",
+        "lint": "pnpm run lint:user && pnpm run lint:post && pnpm run lint:frontend",
+        "lint:user": "cd backend/user-service && pnpm run lint",
+        "lint:post": "cd backend/post-service && pnpm run lint",
+        "lint:frontend": "cd frontend && pnpm run lint",
+        "lint:fix": "pnpm run lint:fix:user && pnpm run lint:fix:post && pnpm run lint:fix:frontend",
+        "lint:fix:user": "cd backend/user-service && pnpm run lint:fix",
+        "lint:fix:post": "cd backend/post-service && pnpm run lint:fix",
+        "lint:fix:frontend": "cd frontend && pnpm run lint:fix",
+        "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+        "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+        "clean": "pnpm run clean:deps && pnpm run clean:build && pnpm run clean:docker",
+        "clean:deps": "rm -rf node_modules backend/user-service/node_modules backend/post-service/node_modules frontend/node_modules",
+        "clean:build": "rm -rf backend/user-service/dist backend/post-service/dist frontend/dist frontend/build",
+        "clean:docker": "chmod +x scripts/docker-clean.sh && ./scripts/docker-clean.sh",
+        "docker:dev": "docker-compose -f docker-compose.dev.yml up -d",
+        "docker:prod": "docker-compose up -d",
+        "docker:build": "docker-compose build",
+        "docker:down": "docker-compose down && docker-compose -f docker-compose.dev.yml down",
+        "docker:reset": "docker-compose down -v && docker-compose -f docker-compose.dev.yml down -v",
+        "db:reset": "chmod +x scripts/reset-db.sh && ./scripts/reset-db.sh",
+        "db:backup": "chmod +x scripts/backup-db.sh && ./scripts/backup-db.sh",
+        "db:seed": "cd backend/user-service && pnpm run db:seed",
+        "db:migrate": "cd backend/user-service && pnpm run migration:run && cd ../post-service && pnpm run migration:run",
+        "docs:api": "cd backend/user-service && pnpm run docs:generate && cd ../post-service && pnpm run docs:generate",
+        "health": "curl -f http://localhost:3001/health && curl -f http://localhost:3002/health && curl -f http://localhost:3000",
+        "postinstall": "husky install"
+    },
+    "devDependencies": {
+        "@commitlint/cli": "^18.4.3",
+        "@commitlint/config-conventional": "^18.4.3",
+        "@typescript-eslint/eslint-plugin": "^6.15.0",
+        "@typescript-eslint/parser": "^6.15.0",
+        "eslint": "^8.56.0",
+        "eslint-config-prettier": "^9.1.0",
+        "eslint-plugin-import": "^2.29.1",
+        "eslint-plugin-jsx-a11y": "^6.8.0",
+        "eslint-plugin-react": "^7.33.2",
+        "eslint-plugin-react-hooks": "^4.6.0",
+        "husky": "^8.0.3",
+        "lint-staged": "^15.2.0",
+        "prettier": "^3.1.1",
+        "typescript": "^5.3.3"
+    },
+    "engines": {
+        "node": ">=18.0.0",
+        "pnpm": ">=8.0.0"
+    },
+    "lint-staged": {
+        "*.{ts,tsx,js,jsx}": [
+            "eslint --fix",
+            "prettier --write"
+        ],
+        "*.{json,md,yml,yaml}": [
+            "prettier --write"
+        ]
+    },
+    "husky": {
+        "hooks": {
+            "pre-commit": "lint-staged",
+            "commit-msg": "commitlint -E HUSKY_GIT_PARAMS"
+        }
+    }
+}

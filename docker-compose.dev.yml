@@ -1,0 +1,221 @@
+version: '3.8'
+
+services:
+  # Base de datos PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: microservices-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: microservices_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d microservices_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis para cache
+  redis:
+    image: redis:7-alpine
+    container_name: microservices-redis-dev
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: redis123
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data_dev:/data
+      - ./docker/redis/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf --requirepass redis123
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Commander - UI para Redis
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: microservices-redis-commander-dev
+    restart: unless-stopped
+    environment:
+      REDIS_HOSTS: local:redis:6379:0:redis123
+      HTTP_USER: admin
+      HTTP_PASSWORD: admin
+    ports:
+      - "8081:8081"
+    networks:
+      - microservices-network
+    depends_on:
+      - redis
+
+  # Microservicio de usuarios
+  user-service:
+    build:
+      context: ./backend/user-service
+      dockerfile: Dockerfile
+      target: development
+    container_name: microservices-user-service-dev
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres123
+      DATABASE_NAME: microservices_dev
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis123
+      JWT_SECRET: dev-jwt-secret-key-change-in-production
+      JWT_EXPIRES_IN: 24h
+      JWT_REFRESH_SECRET: dev-refresh-secret-key-change-in-production
+      JWT_REFRESH_EXPIRES_IN: 7d
+      USER_SERVICE_PORT: 3001
+      CORS_ORIGINS: http://localhost:3000,http://frontend:3000
+      LOG_LEVEL: debug
+      RATE_LIMIT_TTL: 60000
+      RATE_LIMIT_LIMIT: 100
+    ports:
+      - "3001:3001"
+      - "9229:9229" # Debug port
+    volumes:
+      - ./backend/user-service/src:/app/src
+      - ./backend/user-service/test:/app/test
+      - ./backend/shared:/app/shared
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: npm run start:debug
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Microservicio de publicaciones
+  post-service:
+    build:
+      context: ./backend/post-service
+      dockerfile: Dockerfile
+      target: development
+    container_name: microservices-post-service-dev
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres123
+      DATABASE_NAME: microservices_dev
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis123
+      JWT_SECRET: dev-jwt-secret-key-change-in-production
+      JWT_EXPIRES_IN: 24h
+      POST_SERVICE_PORT: 3002
+      USER_SERVICE_URL: http://user-service:3001
+      CORS_ORIGINS: http://localhost:3000,http://frontend:3000
+      LOG_LEVEL: debug
+      RATE_LIMIT_TTL: 60000
+      RATE_LIMIT_LIMIT: 100
+    ports:
+      - "3002:3002"
+      - "9230:9229" # Debug port
+    volumes:
+      - ./backend/post-service/src:/app/src
+      - ./backend/post-service/test:/app/test
+      - ./backend/shared:/app/shared
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    command: npm run start:debug
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Frontend React
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development
+    container_name: microservices-frontend-dev
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      VITE_API_USER_URL: http://localhost:3001
+      VITE_API_POST_URL: http://localhost:3002
+      VITE_APP_NAME: Microservices App
+      VITE_ENV: development
+      CHOKIDAR_USEPOLLING: true
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - /app/node_modules
+    networks:
+      - microservices-network
+    depends_on:
+      - user-service
+      - post-service
+    command: npm run dev -- --host 0.0.0.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Nginx Reverse Proxy (opcional para desarrollo)
+  nginx:
+    image: nginx:alpine
+    container_name: microservices-nginx-dev
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - microservices-network
+    depends_on:
+      - frontend
+      - user-service
+      - post-service
+
+networks:
+  microservices-network:
+    driver: bridge
+    name: microservices-dev-network
+
+volumes:
+  postgres_data_dev:
+    name: microservices-postgres-data-dev
+  redis_data_dev:
+    name: microservices-redis-data-dev
