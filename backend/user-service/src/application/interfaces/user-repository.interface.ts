@@ -22,4 +22,11 @@ export interface IUserRepository {
    * @returns La entidad del usuario o null si no se encuentra.
    */
   findById(id: string): Promise<User | null>;
+
+  /**
+   * Elimina un usuario por su ID.
+   * @param id - El ID del usuario a eliminar.
+   * @returns Una promesa que resuelve cuando el usuario ha sido eliminado.
+   */
+  delete(id: string): Promise<void>;
 }
